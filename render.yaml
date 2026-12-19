@@ -1,0 +1,43 @@
+# Render Blueprint: free web service in Frankfurt. The database is external (Neon, free tier):
+# set DATABASE_URL to Neon's *direct* (non-pooled) connection string after the first sync.
+# LISTEN/NOTIFY (job progress over the WebSocket) does not work through PgBouncer.
+services:
+  - type: web
+    name: hyperseo-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install uv==0.10.9 && uv sync --frozen --no-dev --compile-bytecode
+    startCommand: .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips '*'
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN # e.g. https://hyperseo.vercel.app, add after the web app is deployed
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SECRETS_KEY # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+        sync: false
+      - key: WEB_REVALIDATE_URL # same URL as WEB_ORIGIN
+        sync: false
+      - key: REVALIDATE_SECRET # same value as in the web app
+        sync: false
+      # 512 MB RAM: a small pool and one job worker; generation and simulation work in chunks.
+      - key: DB_POOL_SIZE
+        value: "4"
+      - key: DB_MAX_OVERFLOW
+        value: "4"
+      - key: JOB_WORKERS
+        value: "1"
+      - key: AI_ENABLED
+        value: "true"
+      - key: ANTHROPIC_API_KEY # optional: every AI feature has a deterministic fallback
+        sync: false
